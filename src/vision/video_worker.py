@@ -16,6 +16,7 @@ from src.analytics.metrics import (
     obtener_pose_cabeza
 )
 
+
 class VideoWorker(QThread):
 
     # Fotograma, EAR, MAR, PITCH, YAW y probabilidad CNN de ojos cerrados [0..1] (-1 si no aplica)
@@ -64,7 +65,7 @@ class VideoWorker(QThread):
                 return cap
 
         cap.release()
- 
+
         return None
 
     def _abrir_fuente(self, source):
@@ -106,7 +107,14 @@ class VideoWorker(QThread):
     def run(self):
         mp_face_mesh = mp.solutions.face_mesh
         mp_drawing = mp.solutions.drawing_utils
-        mp_drawing_styles = mp.solutions.drawing_styles
+
+        # Color de malla en BGR: cian eléctrico (248, 189, 56) para alta visibilidad con luz
+        # Si hay luz muy intensa en el stand, cambia color a (80, 255, 0) (verde neón) o thickness=2
+        estilo_malla = mp_drawing.DrawingSpec(
+            color=(248, 189, 56),
+            thickness=1,
+            circle_radius=1,
+        )
 
         # Cargar modelo ONNX dentro del worker para no bloquear el arranque de la UI
         eye_classifier = EyeStateClassifier()
@@ -119,10 +127,10 @@ class VideoWorker(QThread):
 
         try:
             with mp_face_mesh.FaceMesh(
-                max_num_faces = 1,
-                refine_landmarks = True,
-                min_detection_confidence = 0.5,
-                min_tracking_confidence = 0.5
+                max_num_faces=1,
+                refine_landmarks=True,
+                min_detection_confidence=0.5,
+                min_tracking_confidence=0.5
             ) as face_mesh:
 
                 while self._is_running:
@@ -136,9 +144,9 @@ class VideoWorker(QThread):
                             cap.release()
                         cap, fuente_actual = self._abrir_fuente(nueva_fuente)
                         fps_video = self._obtener_fps_video(cap, fuente_actual)
-                        
+
                         fallos_lectura = 0
-                        
+
                         self.source_active.emit(fuente_actual)
 
                     if cap is None or not cap.isOpened():
@@ -155,7 +163,7 @@ class VideoWorker(QThread):
                             continue
 
                         fallos_lectura += 1
-                        
+
                         if fallos_lectura >= 5:
                             print(f"[VIGILANT] Cámara {fuente_actual} desconectada. Cambiando a respaldo...")
                             cap.release()
@@ -181,7 +189,7 @@ class VideoWorker(QThread):
                         image = cv2.resize(
                             image,
                             (640, int(h_img * escala)),
-                            interpolation = cv2.INTER_AREA
+                            interpolation=cv2.INTER_AREA
                         )
 
                     # Efecto espejo solo en cámaras en vivo
@@ -206,35 +214,35 @@ class VideoWorker(QThread):
                         face_landmarks = results.multi_face_landmarks[0]
 
                         ear_actual = obtener_ear_promedio(
-                            face_landmarks, 
-                            w, 
+                            face_landmarks,
+                            w,
                             h
                         )
-                        
+
                         mar_actual = obtener_mar(
-                            face_landmarks, 
-                            w, 
+                            face_landmarks,
+                            w,
                             h
                         )
-                        
+
                         pitch_actual, yaw_actual = obtener_pose_cabeza(
-                            face_landmarks, 
-                            w, 
+                            face_landmarks,
+                            w,
                             h
                         )
 
                         # Clasificar ojos ANTES de dibujar la malla facial
                         prob_cierre_actual, _, _ = eye_classifier.predecir_probabilidad_cierre(
-                            image, 
+                            image,
                             face_landmarks
                         )
 
                         mp_drawing.draw_landmarks(
-                            image = image,
-                            landmark_list = face_landmarks,
-                            connections = mp_face_mesh.FACEMESH_TESSELATION,
-                            landmark_drawing_spec = None,
-                            connection_drawing_spec = mp_drawing_styles.get_default_face_mesh_tesselation_style()
+                            image=image,
+                            landmark_list=face_landmarks,
+                            connections=mp_face_mesh.FACEMESH_TESSELATION,
+                            landmark_drawing_spec=None,
+                            connection_drawing_spec=estilo_malla
                         )
 
                     self.frame_processed.emit(
